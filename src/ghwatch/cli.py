@@ -7,6 +7,7 @@ from rich.console import Console
 
 from ghwatch import __version__
 from ghwatch.api import GitHubClient, GitHubAPIError
+from ghwatch.display import build_runs_table
 
 console = Console()
 
@@ -41,9 +42,5 @@ def main(repo: str, token: str | None) -> None:
         console.print("[yellow]No workflow runs found.[/]")
         return
 
-    for run in runs:
-        status = run["conclusion"] or run["status"]
-        console.print(
-            f"#{run['run_number']}  {run['name']:<30}  "
-            f"{run['branch']:<20}  {status:<12}  {run['duration']}"
-        )
+    table = build_runs_table(runs, repo=f"{owner}/{name}")
+    console.print(table)
