@@ -1,8 +1,14 @@
 """CLI entry point for ghwatch."""
 
+import sys
+
 import click
+from rich.console import Console
 
 from ghwatch import __version__
+from ghwatch.api import GitHubClient, GitHubAPIError
+
+console = Console()
 
 
 @click.command()
@@ -24,10 +30,20 @@ def main(repo: str, token: str | None) -> None:
 
     owner, name = repo.split("/", 1)
 
-    click.echo(f"ghwatch v{__version__}")
-    click.echo(f"Watching: {owner}/{name}")
+    try:
+        with GitHubClient(token=token) as client:
+            runs = client.get_workflow_runs(owner, name)
+    except GitHubAPIError as exc:
+        console.print(f"[bold red]Error:[/] {exc}")
+        sys.exit(1)
 
-    if token:
-        click.echo("Token: provided ✓")
-    else:
-        click.echo("Token: not set (rate limits will be lower)")
+    if not runs:
+        console.print("[yellow]No workflow runs found.[/]")
+        return
+
+    for run in runs:
+        status = run["conclusion"] or run["status"]
+        console.print(
+            f"#{run['run_number']}  {run['name']:<30}  "
+            f"{run['branch']:<20}  {status:<12}  {run['duration']}"
+        )
