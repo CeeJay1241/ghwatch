@@ -56,3 +56,13 @@ def build_runs_table(
         )
 
     return table
+
+def build_status_bar(repo: str, poll_interval: int, is_live: bool) -> str:
+    """Build a status bar string for the live display footer."""
+    if is_live:
+        return (
+            f"[dim]Watching [bold]{repo}[/bold] — "
+            f"polling every {poll_interval}s — "
+            f"press Ctrl+C to stop[/dim]"
+        )
+    return f"[dim]{repo} — single fetch[/dim]"
