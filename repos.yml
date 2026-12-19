@@ -1,0 +1,4 @@
+repos:
+  - repo: pallets/flask
+  - repo: psf/requests
+  - repo: encode/httpx
