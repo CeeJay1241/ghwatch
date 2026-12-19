@@ -73,7 +73,56 @@ class GitHubClient:
             f"/repos/{owner}/{name}/actions/runs", params=params
         )
         return self._parse_runs(data.get("workflow_runs", []))
+    
 
+
+    def get_run_jobs(
+        self, owner: str, name: str, run_id: int
+    ) -> list[dict[str, Any]]:
+        """Fetch jobs for a specific workflow run."""
+        data = self._request(
+            f"/repos/{owner}/{name}/actions/runs/{run_id}/jobs"
+        )
+        return self._parse_jobs(data.get("jobs", []))
+
+    def _parse_jobs(self, raw_jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        jobs = []
+        for j in raw_jobs:
+            steps = []
+            for s in j.get("steps", []):
+                steps.append(
+                    {
+                        "name": s.get("name", "Unknown"),
+                        "status": s.get("status", "unknown"),
+                        "conclusion": s.get("conclusion"),
+                        "number": s.get("number", 0),
+                    }
+                )
+
+            started = j.get("started_at")
+            completed = j.get("completed_at")
+            duration = ""
+            if started and completed:
+                from datetime import datetime
+
+                start_dt = datetime.fromisoformat(started)
+                end_dt = datetime.fromisoformat(completed)
+                delta = end_dt - start_dt
+                total_seconds = int(delta.total_seconds())
+                minutes, seconds = divmod(total_seconds, 60)
+                duration = f"{minutes}m {seconds}s"
+
+            jobs.append(
+                {
+                    "id": j["id"],
+                    "name": j.get("name", "Unknown"),
+                    "status": j.get("status", "unknown"),
+                    "conclusion": j.get("conclusion"),
+                    "duration": duration,
+                    "steps": steps,
+                }
+            )
+        return jobs
     def _parse_runs(self, raw_runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         runs = []
         now = datetime.now(timezone.utc)

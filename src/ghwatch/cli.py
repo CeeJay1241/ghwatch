@@ -11,11 +11,10 @@ from rich.text import Text
 
 from ghwatch import __version__
 from ghwatch.api import GitHubClient, GitHubAPIError
-from ghwatch.display import build_runs_table, build_status_bar
+from ghwatch.display import build_runs_table, build_status_bar, build_drilldown
 
 console = Console()
 
-# Maps CLI flags to GitHub API status values
 STATUS_FILTERS: dict[str, str] = {
     "running": "in_progress",
     "queued": "queued",
@@ -105,6 +104,13 @@ def _fetch_and_build(
 @click.option("--failed", is_flag=True, help="Show only failed runs.")
 @click.option("--completed", is_flag=True, help="Show only completed runs.")
 @click.option("--success", is_flag=True, help="Show only successful runs.")
+@click.option(
+    "--run",
+    "run_number",
+    type=int,
+    default=None,
+    help="Drill into a specific run by its number.",
+)
 @click.version_option(version=__version__, prog_name="ghwatch")
 def main(
     repo: str,
@@ -116,6 +122,7 @@ def main(
     failed: bool,
     completed: bool,
     success: bool,
+    run_number: int | None,
 ) -> None:
     """Display GitHub Actions workflow runs for REPO (owner/name)."""
     if "/" not in repo:
@@ -133,6 +140,30 @@ def main(
 
     try:
         with GitHubClient(token=token) as client:
+            # Drill-down mode
+            if run_number is not None:
+                runs = client.get_workflow_runs(owner, name, per_page=100)
+                target = next(
+                    (r for r in runs if r["run_number"] == run_number), None
+                )
+                if target is None:
+                    console.print(
+                        f"[bold red]Error:[/] Run #{run_number} not found "
+                        f"in recent runs for {owner}/{name}."
+                    )
+                    sys.exit(1)
+
+                jobs = client.get_run_jobs(owner, name, target["id"])
+                table = build_drilldown(
+                    target, jobs, repo=f"{owner}/{name}"
+                )
+                console.print(table)
+                console.print(
+                    f"\n[dim]View on GitHub: {target['html_url']}[/dim]"
+                )
+                return
+
+            # Normal mode
             if not live_mode:
                 panel = _fetch_and_build(
                     client, owner, name, interval, False, status_filter
@@ -140,6 +171,7 @@ def main(
                 console.print(panel)
                 return
 
+            # Live mode
             with Live(console=console, refresh_per_second=1) as live:
                 try:
                     while True:
