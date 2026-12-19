@@ -15,6 +15,38 @@ from ghwatch.display import build_runs_table, build_status_bar
 
 console = Console()
 
+# Maps CLI flags to GitHub API status values
+STATUS_FILTERS: dict[str, str] = {
+    "running": "in_progress",
+    "queued": "queued",
+    "failed": "failure",
+    "completed": "completed",
+    "success": "success",
+}
+
+
+def _resolve_status(
+    running: bool,
+    queued: bool,
+    failed: bool,
+    completed: bool,
+    success: bool,
+) -> str | None:
+    """Return the GitHub API status filter, or None for all runs."""
+    flags = {
+        "running": running,
+        "queued": queued,
+        "failed": failed,
+        "completed": completed,
+        "success": success,
+    }
+    active = [k for k, v in flags.items() if v]
+    if len(active) > 1:
+        raise click.UsageError("Only one status filter can be used at a time.")
+    if active:
+        return STATUS_FILTERS[active[0]]
+    return None
+
 
 def _fetch_and_build(
     client: GitHubClient,
@@ -22,15 +54,20 @@ def _fetch_and_build(
     name: str,
     poll_interval: int,
     is_live: bool,
+    status_filter: str | None = None,
 ) -> Panel:
     """Fetch runs and return a Panel containing the table + status bar."""
-    runs = client.get_workflow_runs(owner, name)
+    runs = client.get_workflow_runs(owner, name, status=status_filter)
     repo = f"{owner}/{name}"
+
+    title_suffix = f" [{status_filter}]" if status_filter else ""
 
     if not runs:
         content = Text("No workflow runs found.", style="yellow")
     else:
-        content = build_runs_table(runs, repo=repo)
+        content = build_runs_table(
+            runs, repo=repo, title=f"⚡ GitHub Actions — {repo}{title_suffix}"
+        )
 
     status = build_status_bar(repo, poll_interval, is_live)
     return Panel(
@@ -63,12 +100,22 @@ def _fetch_and_build(
     type=click.IntRange(5, 300),
     help="Polling interval in seconds for live mode.",
 )
+@click.option("--running", is_flag=True, help="Show only in-progress runs.")
+@click.option("--queued", is_flag=True, help="Show only queued runs.")
+@click.option("--failed", is_flag=True, help="Show only failed runs.")
+@click.option("--completed", is_flag=True, help="Show only completed runs.")
+@click.option("--success", is_flag=True, help="Show only successful runs.")
 @click.version_option(version=__version__, prog_name="ghwatch")
 def main(
     repo: str,
     token: str | None,
     live_mode: bool,
     interval: int,
+    running: bool,
+    queued: bool,
+    failed: bool,
+    completed: bool,
+    success: bool,
 ) -> None:
     """Display GitHub Actions workflow runs for REPO (owner/name)."""
     if "/" not in repo:
@@ -80,18 +127,24 @@ def main(
     owner, name = repo.split("/", 1)
 
     try:
+        status_filter = _resolve_status(running, queued, failed, completed, success)
+    except click.UsageError:
+        raise
+
+    try:
         with GitHubClient(token=token) as client:
             if not live_mode:
-                panel = _fetch_and_build(client, owner, name, interval, False)
+                panel = _fetch_and_build(
+                    client, owner, name, interval, False, status_filter
+                )
                 console.print(panel)
                 return
 
-            # Live mode: poll and refresh
             with Live(console=console, refresh_per_second=1) as live:
                 try:
                     while True:
                         panel = _fetch_and_build(
-                            client, owner, name, interval, True
+                            client, owner, name, interval, True, status_filter
                         )
                         live.update(panel)
                         time.sleep(interval)
