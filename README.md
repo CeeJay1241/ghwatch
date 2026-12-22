@@ -1,6 +1,6 @@
 # ghwatch
 ![ghwatch on PyPI](screenshot.png)
-[![PyPI](https://img.shields.io/pypi/v/ghwatch)](https://pypi.org/project/ghwatch/)
+[**→ View on PyPI**](https://pypi.org/project/ghwatch/)
 
 A terminal dashboard for monitoring GitHub Actions workflow runs.
 
